@@ -2,12 +2,12 @@
 
 namespace App\Filament\Resources\TicketResource\RelationManagers;
 
-use App\Enums\TicketStatus;
 use Filament\Forms;
 use Filament\Schemas\Schema;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Tables;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\Auth;
 use Filament\Actions\CreateAction;
 use Filament\Actions\ViewAction;
@@ -18,8 +18,24 @@ class HistoriesRelationManager extends RelationManager
 
     protected static ?string $title = 'Historial y Seguimiento';
 
+    protected static function canSeeInternalNotes(): bool
+    {
+        return Auth::user()?->hasRole(['Tecnico', 'super_admin']) ?? false;
+    }
+
     public function form(Schema $schema): Schema
     {
+        $canSeeInternal = static::canSeeInternalNotes();
+
+        $tipos = [
+            'comentario' => 'Comentario Público',
+            'cambio_estatus' => 'Cambio de Estado',
+        ];
+
+        if ($canSeeInternal) {
+            $tipos['nota_interna'] = 'Nota Interna (Técnicos)';
+        }
+
         return $schema
             ->schema([
                 Forms\Components\Hidden::make('user_id')
@@ -27,11 +43,7 @@ class HistoriesRelationManager extends RelationManager
 
                 Forms\Components\Select::make('tipo')
                     ->label('Tipo de Entrada')
-                    ->options([
-                        'comentario' => 'Comentario Público',
-                        'nota_interna' => 'Nota Interna (Técnicos)',
-                        'cambio_estatus' => 'Cambio de Estado',
-                    ])
+                    ->options($tipos)
                     ->default('comentario')
                     ->required(),
 
@@ -52,10 +64,18 @@ class HistoriesRelationManager extends RelationManager
     public function table(Table $table): Table
     {
         return $table
+            ->modifyQueryUsing(function (Builder $query): Builder {
+                if (! static::canSeeInternalNotes()) {
+                    $query->where('tipo', '!=', 'nota_interna');
+                }
+
+                return $query;
+            })
             ->recordTitleAttribute('comentario')
             ->columns([
                 Tables\Columns\TextColumn::make('user.name')
                     ->label('Usuario')
+                    ->default('Sistema')
                     ->searchable(),
 
                 Tables\Columns\TextColumn::make('tipo')

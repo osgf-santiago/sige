@@ -88,10 +88,11 @@ class TicketResource extends Resource
 
                                 Forms\Components\Select::make('assigned_to')
                                     ->label('Técnico Asignado')
-                                    ->options(User::where('role', 'Técnico')->pluck('name', 'id'))
+                                    ->options(fn () => User::role('Tecnico')->orderBy('name')->pluck('name', 'id'))
                                     ->searchable()
                                     ->preload()
-                                    ->nullable(),
+                                    ->nullable()
+                                    ->visible(fn (): bool => Auth::user()?->hasAnyRole(['Tecnico', 'super_admin']) ?? false),
                             ]),
                     ])->columnSpan(1),
             ])->columns(3);
@@ -145,5 +146,21 @@ class TicketResource extends Resource
             'create' => Pages\CreateTicket::route('/create'),
             'edit' => Pages\EditTicket::route('/{record}/edit'),
         ];
+    }
+    public static function getEloquentQuery(): Builder
+    {
+        $query = parent::getEloquentQuery();
+        $user = Auth::user();
+
+        if (! $user) {
+            return $query->whereRaw('1 = 0');
+        }
+
+        // Si NO tiene el rol de técnico, solo ve los tickets donde es el solicitante (user_id)
+        if (! $user->hasRole(['Tecnico','super_admin'])) {
+            $query->where('user_id', $user->getKey());
+        }
+
+        return $query;
     }
 }

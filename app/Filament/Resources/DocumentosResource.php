@@ -52,7 +52,9 @@ class DocumentosResource extends Resource
                     ->default(null),
                 FileUpload::make('ruta_adjuntos')
                     ->label('Adjuntar Archivo')
+                    ->disk('local')
                     ->directory('documentos_adjuntos') 
+                    ->visibility('private')
                     ->required()
                             ]);
     }
@@ -91,7 +93,8 @@ class DocumentosResource extends Resource
                 Action::make('download')
                 ->label('Descargar')
                 ->color('primary')
-                ->url(fn ($record) => asset('/storage/' . $record->ruta_adjuntos)) // Ruta al archivo
+                ->visible(fn (Documentos $record): bool => filled($record->ruta_adjuntos))
+                ->url(fn (Documentos $record): string => route('documentos.descargar', ['id' => $record->getKey()]))
                 ->openUrlInNewTab(), 
             ])
             ->bulkActions([
